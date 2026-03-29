@@ -125,6 +125,11 @@ function saveSecureBrokerData(dataObj) {
     
     const payload = { data: encrypted, sig: sig };
     localStorage.setItem('broker_data', 'ENCRYPTED::' + JSON.stringify(payload));
+    
+    // تحديث قاعدة البيانات السحابية (Firebase) فوراً إن تم تفعيلها
+    if (typeof firebase !== 'undefined' && firebase.apps.length > 0) {
+        firebase.database().ref('broker_data').set(dataObj);
+    }
 }
 
 // ----------------------------------------------------
@@ -134,6 +139,46 @@ const ADMIN = { u: "admin", p: "123" };
 let CURRENT_USER = null;
 let MY_SESSION_TOKEN = null;
 let investorChartInstance = null;
+
+// ====================================================
+// إعدادات الربط السحابي (FIREBASE CLOUD SYNC)
+// ====================================================
+// ضع معلومات قاعدة بياناتك المرتبطة بـ Firebase هنا مكان القيم الوهمية
+const firebaseConfig = {
+    apiKey: "ضع_المفتاح_هنا",
+    authDomain: "your-project.firebaseapp.com",
+    databaseURL: "https://your-project-default-rtdb.firebaseio.com",
+    projectId: "your-project",
+    storageBucket: "your-project.appspot.com",
+    messagingSenderId: "123",
+    appId: "1:123:web:abc"
+};
+
+// تفعيل المزامنة إن تم وضع المفتاح السري
+if(firebaseConfig.apiKey !== "ضع_المفتاح_هنا" && typeof firebase !== 'undefined') {
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+    
+    // مراقبة التغييرات القادمة من الإنترنت (أجهزة أخرى)
+    database.ref('broker_data').on('value', (snapshot) => {
+        const cloudData = snapshot.val();
+        if(cloudData) {
+            // تحديث الذاكرة المحلية بصمت ليقرأها النظام
+            const jsonStr = JSON.stringify(cloudData);
+            const encrypted = xorEncrypt(jsonStr, SALT);
+            const sig = generateSignature(jsonStr);
+            const payload = { data: encrypted, sig: sig };
+            localStorage.setItem('broker_data', 'ENCRYPTED::' + JSON.stringify(payload));
+            
+            // تحديث جدول تحكم الأدمن تلقائياً إن كان مفتوحاً
+            const ownerBox = document.getElementById('owner-box');
+            if (ownerBox && !ownerBox.classList.contains('hidden') && typeof displayUsersForAdmin === 'function') {
+                displayUsersForAdmin();
+            }
+        }
+    });
+}
+// ====================================================
 
 // Ensure local storage structures
 if(!localStorage.getItem('broker_data')) saveSecureBrokerData({});
